@@ -26,6 +26,7 @@
       $env:TSKEY    = 'tskey-auth-...'                 skip the key prompt
       $env:TSHOST   = 'a-gui-lab2'                     name for a second lab
       $env:TSROUTES = '10.1.1.0/24,192.168.11.0/24'    subnets to advertise, or 'none'
+      $env:TSRELAY  = 'yes' | 'no'                     install LabRelay afterwards without asking
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -73,6 +74,7 @@ if (Test-Path $tsExe) {
     Write-Step 'Installing Tailscale'
     $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn" -Wait -PassThru
     if ($p.ExitCode -notin 0, 3010) { throw "msiexec failed with exit code $($p.ExitCode)" }
+    $freshInstall = $true
 }
 
 # put tailscale.exe on the system PATH (new windows), and on this session's PATH
@@ -100,6 +102,13 @@ $upExit = $LASTEXITCODE
 Remove-Variable authKey, upArgs; $env:TSKEY = $null
 if ($upExit -ne 0) { throw "tailscale up failed (exit $upExit)" }
 
+# A fresh install opens the Tailscale app's welcome window, which is not needed (the key did the join).
+# Close it; the tray icon comes back at the next log-on. The service keeps running.
+if ($freshInstall) {
+    Start-Sleep -Seconds 2
+    Get-Process tailscale-ipn -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
 # ---------------------------------------------------------------- RDP
 Write-Step 'Enabling Remote Desktop'
 Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
@@ -116,3 +125,24 @@ if ($routes) {
     Write-Host 'If they are not auto-approved by the tailnet policy, approve them once in the admin console:'
     Write-Host "  Machines > $tsHost > Edit route settings" -ForegroundColor Yellow
 }
+
+# ---------------------------------------------------------------- LabRelay (optional)
+# Offer the file-drop script runner too, so one paste sets up the lab VM. $env:TSRELAY = yes/no skips the question.
+$relay = "$env:TSRELAY".Trim().ToLower()
+if ($relay -notin 'yes', 'no') {
+    Write-Host ''
+    $ans = Read-Host 'Also install LabRelay (run scripts dropped into C:\LabRelay\in)? [Y/n]'
+    # 'z' is where 'y' sits on a German keyboard, the default layout of many lab images
+    $relay = $(if ("$ans".Trim() -eq '' -or "$ans" -match '^\s*[yYjJzZ]') { 'yes' } else { 'no' })
+}
+if ($relay -eq 'yes') {
+    Write-Host ''
+    Write-Step 'Installing LabRelay'
+    $local = $(if ($PSScriptRoot) { Join-Path $PSScriptRoot 'Install-LabRelay.ps1' } else { $null })
+    if ($local -and (Test-Path $local)) { & $local }
+    else {
+        $src = (Invoke-WebRequest 'https://raw.githubusercontent.com/Don-Paterson/Lab-Tailnet/main/Install-LabRelay.ps1' -UseBasicParsing).Content
+        & ([scriptblock]::Create($src))
+    }
+}
+$env:TSRELAY = $null

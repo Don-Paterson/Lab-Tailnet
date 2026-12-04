@@ -57,6 +57,7 @@ advertises the lab subnet and enables RDP. Optional settings, set before running
 | `$env:TSHOST='a-gui-lab2'` | name for a second lab |
 | `$env:TSROUTES='10.1.1.0/24,192.168.11.0/24'` | subnets to advertise (default `10.1.1.0/24`) |
 | `$env:TSROUTES='none'` | do not advertise any subnet |
+| `$env:TSRELAY='yes'` / `'no'` | install LabRelay afterwards without asking (by default it asks) |
 
 **Your machine**: switch to the lab tailnet and connect:
 
@@ -85,6 +86,22 @@ irm https://raw.githubusercontent.com/Don-Paterson/Lab-Tailnet/main/Install-LabR
 Or double-click `Install-LabRelay.cmd`. Per-script options, as comment lines near the top:
 `# timeout: 900` (seconds, default 300) and `# shell: pwsh` (PowerShell 7 instead of 5.1).
 Remove with `Unregister-ScheduledTask LabRelay -Confirm:$false`.
+
+### Map the share on your machine
+
+Run `Connect-LabShare.cmd` on your machine (a normal window, not elevated, or the drive won't show
+in File Explorer). It checks the tailnet and TCP 445, stores the lab VM's own account in Credential
+Manager for the lab VM's tailnet name, and maps `\\a-gui-lab\C$` as `L:`.
+
+```powershell
+.\Connect-LabShare.ps1 -LabHost a-gui-lab -User 'A-GUI\Admin'   # first time
+.\Connect-LabShare.ps1                                         # later: uses the stored account
+.\Connect-LabShare.ps1 -Disconnect
+```
+
+Use the lab VM's account (`<VMNAME>\<user>`). Without one, Windows sends your own login, and the
+drive fails with *The user name or password is incorrect*. A new lab with the same tailnet name and
+password reconnects by itself.
 
 ## RDP: local resources
 

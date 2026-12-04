@@ -138,3 +138,16 @@ Write-Host ''
 if ($beat) { Write-Host "LabRelay is running as ${user}: $beat" -ForegroundColor Green }
 else { Write-Host 'LabRelay task registered, but no heartbeat yet. Check C:\LabRelay\watcher.log' -ForegroundColor Yellow }
 Write-Host "Drop .ps1 files into $root\in (or \\$env:COMPUTERNAME\C$\LabRelay\in); results appear in $root\out."
+
+# How to reach the share from your machine (the tailnet name is what resolves there, not the Windows name)
+$tsName = $null
+try {
+    $tsExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+    if (Test-Path $tsExe) { $tsName = "$(((& $tsExe status --json) | ConvertFrom-Json).Self.DNSName)".Split('.')[0] }
+} catch {}
+if ($tsName) {
+    Write-Host ''
+    Write-Host 'From your machine (not elevated), map the share with this VM''s own account:'
+    Write-Host "  net use L: \\$tsName\C$ /user:$env:USERDOMAIN\$env:USERNAME /persistent:yes" -ForegroundColor Yellow
+    Write-Host '  or run Connect-LabShare.cmd, which also stores the password for reconnecting.'
+}
